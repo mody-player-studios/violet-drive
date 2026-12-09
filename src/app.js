@@ -1,3 +1,4 @@
+import { VioletPlayer } from "../violet-player.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 
 const SUPABASE_URL = "https://zbfubfxlmjjbdfgxlskn.supabase.co";
@@ -80,6 +81,24 @@ function fileCard(file, isGallery) {
   const download = document.createElement("a"); download.className = "btn btn-quiet btn-small"; download.href = file.is_public ? `${FUNCTIONS_URL}/public-file?id=${encodeURIComponent(file.id)}` : "#"; download.textContent = "Baixar";
   if (!file.is_public) download.onclick = async (event) => { event.preventDefault(); await downloadPrivate(file); };
   actions.append(download);
+  const isMedia = (file.mime_type || "").startsWith("image/") || (file.mime_type || "").startsWith("video/");
+  if (isMedia) {
+    const open = document.createElement("button");
+    open.className = "btn btn-primary btn-small";
+    open.type = "button";
+    open.textContent = "Abrir no Violet Player";
+    open.onclick = () => {
+      const mediaFiles = files.filter(item => (item.mime_type || "").startsWith("image/") || (item.mime_type || "").startsWith("video/"));
+      const start = mediaFiles.findIndex(item => item.id === file.id);
+      VioletPlayer.open(mediaFiles, Math.max(0, start), async item => {
+        if (item.is_public) return `${FUNCTIONS_URL}/public-file?id=${encodeURIComponent(item.id)}`;
+        const { data, error } = await supabase.storage.from(BUCKET).download(item.object_path);
+        if (error) throw error;
+        return URL.createObjectURL(data);
+      });
+    };
+    actions.append(open);
+  }
   if (!isGallery) {
     const toggle = document.createElement("button"); toggle.className = "btn btn-quiet btn-small"; toggle.textContent = file.is_public ? "Tornar privado" : "Publicar"; toggle.onclick = () => toggleVisibility(file);
     const remove = document.createElement("button"); remove.className = "btn btn-quiet btn-small"; remove.textContent = "Excluir"; remove.onclick = () => deleteFile(file);
