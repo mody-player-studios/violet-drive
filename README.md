@@ -14,7 +14,7 @@ The public gallery intentionally lists every public file and does not show the u
 
 ## Deploy the site
 
-Publish `index.html` and `src/app.js` from the repository's `main` branch using GitHub Pages with the root folder as its source. Then set the Supabase Auth Site URL to the Pages URL above and add that same URL to the allowed redirect URLs. Email confirmation remains enabled; new users must confirm their address before signing in.
+Publish `index.html` and `src/app.js` from the repository's `main` branch using GitHub Pages with the root folder as its source. Then set the Supabase Auth Site URL to the Pages URL above and add that same URL to the allowed redirect URLs. Email confirmation is disabled for the shared Violet account system, so new users can sign in without verifying their address.
 
 ## Backend
 
