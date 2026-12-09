@@ -31,6 +31,7 @@ The SQL definitions are captured in `supabase/schema.sql` and `supabase/setup-sc
 ## Account and file behavior
 
 - Accounts use e-mail and password. Passwords are handled by Supabase Auth.
+- The Violet Player is shared by this Drive and Violet Vídeos for opening private and public photos and videos.
 - Private files are visible only to their owner.
 - Public files appear in the gallery for 30 days from publication.
 - A 15-minute cleanup task permanently deletes expired public objects and metadata.
