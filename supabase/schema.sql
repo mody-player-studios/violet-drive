@@ -75,6 +75,31 @@ create trigger drive_file_expiry_before_write
 before insert or update on public.drive_files
 for each row execute function public.manage_drive_file_expiry();
 
+
+create or replace function public.enforce_drive_storage_quota()
+returns trigger language plpgsql security invoker set search_path = ''
+as $function$
+declare v_used_bytes bigint;
+begin
+  if new.owner_id is distinct from (select auth.uid()) then
+    raise exception 'File owner does not match the signed-in account';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.owner_id::text, 0));
+  select coalesce(sum(existing.size_bytes), 0)::bigint into v_used_bytes
+  from public.drive_files as existing where existing.owner_id = new.owner_id;
+  if v_used_bytes + new.size_bytes > 209715200 then
+    raise exception using errcode = 'check_violation', message = 'A conta atingiu o limite de 200 MB do Violet Drive.';
+  end if;
+  return new;
+end;
+$function$;
+
+create trigger drive_file_quota_before_insert
+before insert on public.drive_files
+for each row execute function public.enforce_drive_storage_quota();
+
+
+
 create or replace function public.verify_violet_drive_cleanup(p_token text)
 returns boolean
 language sql
@@ -105,16 +130,12 @@ revoke all on schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
 
 create or replace function private.violet_drive_can_upload(p_user_id uuid, p_new_size bigint)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
+returns boolean language sql stable security definer set search_path = ''
 as $function$
   select p_user_id is not null
     and p_user_id = (select auth.uid())
     and p_new_size is not null
-    and p_new_size > 0
+    and p_new_size >= 0
     and p_new_size <= 52428800
     and coalesce((
       select sum(coalesce((stored.metadata ->> 'size')::bigint, 0))
@@ -131,10 +152,7 @@ create policy "Users upload their own drive objects"
   with check (
     bucket_id = 'drive-files'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
-    and private.violet_drive_can_upload(
-      (select auth.uid()),
-      coalesce((metadata ->> 'size')::bigint, 0)
-    )
+    and private.violet_drive_can_upload((select auth.uid()), coalesce((metadata ->> 'size')::bigint, 0))
   );
 create policy "Users update their own drive objects"
   on storage.objects for update to authenticated
