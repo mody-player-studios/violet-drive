@@ -184,7 +184,7 @@ $("#signUp").addEventListener("click", async () => {
   if (!form.reportValidity()) return;
   $("#authStatus").textContent = "Criando conta…";
   const { data, error } = await supabase.auth.signUp({ email: form.elements.email.value.trim(), password: form.elements.password.value, options: { emailRedirectTo: window.location.href } });
-  $("#authStatus").textContent = error ? error.message : data.session ? "Conta criada e conectada." : "Conta criada. Confira seu e-mail para confirmar o cadastro.";
+  $("#authStatus").textContent = error ? error.message : data.session ? "Conta criada e conectada." : "Conta criada. Entre com seu e-mail e senha para continuar.";
 });
 
 $("#uploadForm").addEventListener("submit", async (event) => {
