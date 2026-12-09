@@ -24,7 +24,7 @@ The Supabase project contains:
 - A private Storage bucket with ownership enforced by Storage RLS.
 - Edge Functions `public-gallery` and `public-file`, configured for public reads and limited to unexpired public files.
 - Edge Function `expire-public-files`, which only accepts the private cleanup token.
-- A `pg_cron` job that invokes cleanup every 15 minutes. The token, project URL, and publishable key used by the job are stored in Supabase Vault; the service-role key is never put in browser code.
+- A `pg_cron` job that invokes cleanup every 15 minutes. The token, project URL, and publishable key used by the job are stored in Supabase Vault. The database validates the cleanup token through a function callable only by the server-side service role; no token or token-derived value is in the public code. The service-role key is never put in browser code.
 
 The SQL definitions are captured in `supabase/schema.sql` and `supabase/setup-scheduler.sql`. Never copy a Supabase service-role key into this repository or the browser.
 
