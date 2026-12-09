@@ -1,4 +1,4 @@
-import { VioletPlayer } from "../violet-player.js";
+import { VioletPlayer } from "../violet-player.js?v=b2d7fee";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 
 const SUPABASE_URL = "https://zbfubfxlmjjbdfgxlskn.supabase.co";
