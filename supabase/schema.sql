@@ -75,6 +75,24 @@ create trigger drive_file_expiry_before_write
 before insert or update on public.drive_files
 for each row execute function public.manage_drive_file_expiry();
 
+create or replace function public.verify_violet_drive_cleanup(p_token text)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  select p_token is not null
+    and p_token = (
+      select decrypted_secret
+      from vault.decrypted_secrets
+      where name = 'violet_drive_cleanup_token'
+      limit 1
+    );
+$$;
+revoke all on function public.verify_violet_drive_cleanup(text) from public;
+revoke all on function public.verify_violet_drive_cleanup(text) from anon, authenticated;
+grant execute on function public.verify_violet_drive_cleanup(text) to service_role;
+
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('drive-files', 'drive-files', false, 52428800)
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit;
