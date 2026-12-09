@@ -100,17 +100,41 @@ on conflict (id) do update set public = false, file_size_limit = excluded.file_s
 create policy "Users read their own drive objects"
   on storage.objects for select to authenticated
   using (bucket_id = 'drive-files' and (storage.foldername(name))[1] = (select auth.uid()::text));
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
+
+create or replace function private.violet_drive_can_upload(p_user_id uuid, p_new_size bigint)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select p_user_id is not null
+    and p_user_id = (select auth.uid())
+    and p_new_size is not null
+    and p_new_size > 0
+    and p_new_size <= 52428800
+    and coalesce((
+      select sum(coalesce((stored.metadata ->> 'size')::bigint, 0))
+      from storage.objects as stored
+      where stored.bucket_id = 'drive-files'
+        and (storage.foldername(stored.name))[1] = p_user_id::text
+    ), 0) + p_new_size <= 209715200;
+$function$;
+revoke all on function private.violet_drive_can_upload(uuid, bigint) from public, anon;
+grant execute on function private.violet_drive_can_upload(uuid, bigint) to authenticated;
+
 create policy "Users upload their own drive objects"
   on storage.objects for insert to authenticated
   with check (
     bucket_id = 'drive-files'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
-    and coalesce((
-      select sum(coalesce((stored.metadata->>'size')::bigint, 0))
-      from storage.objects as stored
-      where stored.bucket_id = 'drive-files'
-        and (storage.foldername(stored.name))[1] = (select auth.uid()::text)
-    ), 0) + coalesce((metadata->>'size')::bigint, 0) <= 209715200
+    and private.violet_drive_can_upload(
+      (select auth.uid()),
+      coalesce((metadata ->> 'size')::bigint, 0)
+    )
   );
 create policy "Users update their own drive objects"
   on storage.objects for update to authenticated
