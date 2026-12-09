@@ -63,7 +63,11 @@ async function show(nextIndex) {
   busy = true;
   const item = items[index];
   const stage = dialog.querySelector("#vpStage");
-  const status = dialog.querySelector("#vpStatus");
+  const status = document.createElement("div");
+  status.className = "vp-empty";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  const shownIndex = index;
   const title = dialog.querySelector("#vpTitle");
   const count = dialog.querySelector("#vpCount");
   const download = dialog.querySelector("#vpDownload");
@@ -85,6 +89,12 @@ async function show(nextIndex) {
     media.alt = isImage ? (item.title || item.name || "Foto") : "";
     if (!isImage) { media.controls = true; media.autoplay = true; media.playsInline = true; media.preload = "metadata"; }
     if (isImage) media.addEventListener("click", () => media.classList.toggle("vp-zoomed"));
+    media.addEventListener("error", () => {
+      if (dialog.open && index === shownIndex) {
+        status.textContent = isImage ? "Esta foto não pôde ser carregada." : "Este vídeo não pôde ser reproduzido pelo navegador.";
+        stage.replaceChildren(status);
+      }
+    }, { once: true });
     stage.append(media);
     download.href = src;
     download.download = item.name || item.title || "violet-media";
