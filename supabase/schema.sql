@@ -1,0 +1,103 @@
+create table public.drive_files (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 255),
+  object_path text not null unique,
+  mime_type text not null default 'application/octet-stream',
+  size_bytes bigint not null check (size_bytes > 0 and size_bytes <= 52428800),
+  is_public boolean not null default false,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz,
+  constraint drive_files_expiry_matches_visibility check (
+    (is_public and expires_at is not null) or (not is_public and expires_at is null)
+  )
+);
+
+create index drive_files_owner_created_idx on public.drive_files (owner_id, created_at desc);
+create index drive_files_public_expiry_idx on public.drive_files (expires_at) where is_public;
+
+alter table public.drive_files enable row level security;
+revoke all on public.drive_files from anon, authenticated;
+grant select, insert, update, delete on public.drive_files to authenticated;
+
+create policy "Owners read their files"
+  on public.drive_files for select to authenticated
+  using (owner_id = (select auth.uid()));
+create policy "Owners add their files"
+  on public.drive_files for insert to authenticated
+  with check (owner_id = (select auth.uid()));
+create policy "Owners update their files"
+  on public.drive_files for update to authenticated
+  using (owner_id = (select auth.uid()))
+  with check (owner_id = (select auth.uid()));
+create policy "Owners delete their files"
+  on public.drive_files for delete to authenticated
+  using (owner_id = (select auth.uid()));
+
+create or replace function public.manage_drive_file_expiry()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.created_at := now();
+    if new.is_public then
+      new.expires_at := new.created_at + interval '30 days';
+    else
+      new.expires_at := null;
+    end if;
+    return new;
+  end if;
+
+  if new.owner_id is distinct from old.owner_id
+     or new.object_path is distinct from old.object_path
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Owner, object path, and creation time cannot be changed';
+  end if;
+  if old.is_public and old.expires_at <= now() then
+    raise exception 'Expired public files cannot be changed';
+  end if;
+  if new.is_public is distinct from old.is_public then
+    if new.is_public then
+      new.expires_at := now() + interval '30 days';
+    else
+      new.expires_at := null;
+    end if;
+  else
+    new.expires_at := old.expires_at;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger drive_file_expiry_before_write
+before insert or update on public.drive_files
+for each row execute function public.manage_drive_file_expiry();
+
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('drive-files', 'drive-files', false, 52428800)
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit;
+
+create policy "Users read their own drive objects"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'drive-files' and (storage.foldername(name))[1] = (select auth.uid()::text));
+create policy "Users upload their own drive objects"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'drive-files'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+    and coalesce((
+      select sum(coalesce((stored.metadata->>'size')::bigint, 0))
+      from storage.objects as stored
+      where stored.bucket_id = 'drive-files'
+        and (storage.foldername(stored.name))[1] = (select auth.uid()::text)
+    ), 0) + coalesce((metadata->>'size')::bigint, 0) <= 209715200
+  );
+create policy "Users update their own drive objects"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'drive-files' and (storage.foldername(name))[1] = (select auth.uid()::text))
+  with check (bucket_id = 'drive-files' and (storage.foldername(name))[1] = (select auth.uid()::text));
+create policy "Users delete their own drive objects"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'drive-files' and (storage.foldername(name))[1] = (select auth.uid()::text));
